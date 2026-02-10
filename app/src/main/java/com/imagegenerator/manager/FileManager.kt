@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -12,11 +13,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import timber.log.Timber
-import java.io.BufferedOutputStream
-import java.io.BufferedReader
 import java.io.File
 import java.io.FileOutputStream
-import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import javax.inject.Inject
@@ -74,7 +72,7 @@ class FileManager @Inject constructor(
     }
 
     /**
-     * 下载图片并保存
+     * 下载图片并保存到私有目录
      */
     suspend fun downloadAndSaveImage(
         taskId: String,
@@ -146,6 +144,88 @@ class FileManager @Inject constructor(
                 Timber.d("图片已保存到图库: $it")
                 Result.success(it)
             } ?: Result.failure(Exception("无法插入到MediaStore"))
+        } catch (e: Exception) {
+            Timber.e(e, "保存到图库失败")
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 下载图片并保存到相册
+     */
+    suspend fun downloadAndSaveToGallery(
+        taskId: String,
+        imageUrl: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            Timber.d("开始下载图片到相册: $imageUrl")
+
+            // 下载图片
+            val url = URL(imageUrl)
+            val connection = url.openConnection() as HttpURLConnection
+            connection.connectTimeout = 30000
+            connection.readTimeout = 30000
+            connection.requestMethod = "GET"
+            connection.connect()
+
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                throw Exception("下载失败: ${connection.responseCode}")
+            }
+
+            // 解码图片
+            val inputStream = connection.inputStream
+            val bitmap = BitmapFactory.decodeStream(inputStream)
+            inputStream.close()
+            connection.disconnect()
+
+            if (bitmap == null) {
+                throw Exception("图片解码失败")
+            }
+
+            // 保存到相册
+            val saveResult = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                saveToMediaStore(taskId, bitmap).map { it.toString() }
+            } else {
+                saveToMediaStoreLegacy(taskId, bitmap).map { it.toString() }
+            }
+
+            saveResult
+        } catch (e: Exception) {
+            Timber.e(e, "下载图片到相册失败")
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 保存到系统图库（Android 10 以下）
+     */
+    @Suppress("DEPRECATION")
+    private suspend fun saveToMediaStoreLegacy(
+        taskId: String,
+        bitmap: Bitmap
+    ): Result<Uri> = withContext(Dispatchers.IO) {
+        try {
+            val fileName = generateFileName(taskId, "jpg")
+            val picturesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+            val appDir = File(picturesDir, "ImageGenerator")
+            if (!appDir.exists()) {
+                appDir.mkdirs()
+            }
+            val file = File(appDir, fileName)
+
+            FileOutputStream(file).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 100, out)
+            }
+
+            // 通知媒体扫描器
+            val contentValues = ContentValues().apply {
+                put(MediaStore.Images.Media.DATA, file.absolutePath)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            }
+            val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
+
+            Timber.d("图片已保存到图库: ${file.absolutePath}")
+            Result.success(uri ?: Uri.fromFile(file))
         } catch (e: Exception) {
             Timber.e(e, "保存到图库失败")
             Result.failure(e)

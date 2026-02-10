@@ -4,7 +4,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -37,7 +37,7 @@ fun ImageSelector(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "参考图片",
+                text = "参考图片 (按顺序)",
                 style = MaterialTheme.typography.titleMedium
             )
             Text(
@@ -61,11 +61,12 @@ fun ImageSelector(
                 }
             }
 
-            // 已选图片
-            items(images, key = { it.uri }) { image ->
+            // 已选图片 - 使用 itemsIndexed 保持顺序
+            itemsIndexed(images) { index, image ->
                 ImageItem(
                     uri = image.uri,
                     name = image.name,
+                    index = index + 1,  // 显示序号，从1开始
                     onRemove = { onRemoveImage(image.uri) }
                 )
             }
@@ -108,6 +109,7 @@ private fun AddImageButton(onClick: () -> Unit) {
 private fun ImageItem(
     uri: String,
     name: String,
+    index: Int,
     onRemove: () -> Unit
 ) {
     Box(
@@ -127,6 +129,22 @@ private fun ImageItem(
                 ),
             contentScale = ContentScale.Crop
         )
+
+        // 序号标签
+        Surface(
+            modifier = Modifier
+                .padding(4.dp)
+                .align(Alignment.TopStart),
+            shape = RoundedCornerShape(4.dp),
+            color = MaterialTheme.colorScheme.primary
+        ) {
+            Text(
+                text = index.toString(),
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White
+            )
+        }
 
         // 删除按钮
         Surface(

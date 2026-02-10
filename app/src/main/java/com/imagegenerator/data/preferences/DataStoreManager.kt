@@ -28,6 +28,7 @@ class DataStoreManager @Inject constructor(
         val API_TOKEN = stringPreferencesKey("api_token")
         val LAST_PROMPT = stringPreferencesKey("last_prompt")
         val LAST_IMAGE_PATHS = stringPreferencesKey("last_image_paths")
+        val IMAGE_SIZE = stringPreferencesKey("image_size")
     }
 
     /**
@@ -75,6 +76,22 @@ class DataStoreManager @Inject constructor(
     suspend fun saveLastImagePaths(paths: String) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.LAST_IMAGE_PATHS] = paths
+        }
+    }
+
+    /**
+     * 获取上次的图片尺寸
+     */
+    val imageSize: Flow<String?> = context.dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.IMAGE_SIZE]
+    }
+
+    /**
+     * 保存图片尺寸
+     */
+    suspend fun saveImageSize(size: String) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.IMAGE_SIZE] = size
         }
     }
 

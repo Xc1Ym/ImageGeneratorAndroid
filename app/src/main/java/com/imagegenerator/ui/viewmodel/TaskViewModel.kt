@@ -1,8 +1,12 @@
 package com.imagegenerator.ui.viewmodel
 
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.imagegenerator.data.model.ApiResult
+import com.imagegenerator.data.model.ImageSize
 import com.imagegenerator.data.model.Task
 import com.imagegenerator.data.model.TaskStatus
 import com.imagegenerator.data.model.VideoModel
@@ -12,10 +16,12 @@ import com.imagegenerator.data.repository.TaskRepository
 import com.imagegenerator.manager.FileManager
 import com.imagegenerator.manager.PollingManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.io.File
+import java.io.FileOutputStream
 import javax.inject.Inject
 
 /**
@@ -27,7 +33,8 @@ class TaskViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val dataStoreManager: DataStoreManager,
     private val fileManager: FileManager,
-    private val pollingManager: PollingManager
+    private val pollingManager: PollingManager,
+    @ApplicationContext private val context: Context
 ) : ViewModel() {
 
     // UI状态
@@ -61,6 +68,17 @@ class TaskViewModel @Inject constructor(
                 _uiState.update { it.copy(prompt = prompt ?: "") }
             }
         }
+
+        // 加载上次的尺寸比例
+        viewModelScope.launch {
+            dataStoreManager.imageSize.collectLatest { sizeApiValue ->
+                sizeApiValue?.let { apiValue ->
+                    ImageSize.fromApiValue(apiValue)?.let { size ->
+                        _uiState.update { it.copy(selectedSize = size) }
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -88,6 +106,16 @@ class TaskViewModel @Inject constructor(
      */
     fun updateModel(model: VideoModel) {
         _uiState.update { it.copy(selectedModel = model) }
+    }
+
+    /**
+     * 更新选中的尺寸比例
+     */
+    fun updateImageSize(size: ImageSize) {
+        _uiState.update { it.copy(selectedSize = size) }
+        viewModelScope.launch {
+            dataStoreManager.saveImageSize(size.apiValue)
+        }
     }
 
     /**
@@ -142,13 +170,16 @@ class TaskViewModel @Inject constructor(
             _uiState.update { it.copy(isCreating = true) }
 
             try {
-                // 转换图片为File对象（简化处理，实际需要从Uri获取）
-                val imageFiles = emptyList<File>()
+                // 转换图片URI为File对象
+                val selectedImagesList = _selectedImages.value
+                val imageFiles = selectedImagesList.mapNotNull { selectedImage ->
+                    uriToFile(selectedImage.uri)
+                }
 
                 val result = taskRepository.createTask(
                     model = state.selectedModel.apiValue,
                     prompt = state.prompt,
-                    size = getSizeFromModel(state.selectedModel),
+                    size = state.selectedSize.apiValue,
                     referenceImages = imageFiles
                 )
 
@@ -172,6 +203,45 @@ class TaskViewModel @Inject constructor(
                 _uiState.update { it.copy(isCreating = false) }
             }
         }
+    }
+
+    /**
+     * 将URI转换为临时文件
+     */
+    private fun uriToFile(uriString: String): File? {
+        return try {
+            val uri = Uri.parse(uriString)
+            val inputStream = context.contentResolver.openInputStream(uri) ?: return null
+            val fileName = getFileName(uri) ?: "temp_image_${System.currentTimeMillis()}.jpg"
+            val tempFile = File(context.cacheDir, fileName)
+
+            FileOutputStream(tempFile).use { output ->
+                inputStream.copyTo(output)
+            }
+            inputStream.close()
+
+            Timber.d("URI转文件成功: ${tempFile.absolutePath}")
+            tempFile
+        } catch (e: Exception) {
+            Timber.e(e, "URI转文件失败: $uriString")
+            null
+        }
+    }
+
+    /**
+     * 从URI获取文件名
+     */
+    private fun getFileName(uri: Uri): String? {
+        var fileName: String? = null
+        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (nameIndex != -1) {
+                    fileName = cursor.getString(nameIndex)
+                }
+            }
+        }
+        return fileName
     }
 
     /**
@@ -206,22 +276,21 @@ class TaskViewModel @Inject constructor(
             _uiState.update { it.copy(downloadingTaskId = task.id) }
 
             if (task.hasVideoUrl) {
-                val result = fileManager.downloadAndSaveImage(task.id, task.videoUrl!!)
-                when (result) {
-                    is Result.Success -> {
-                        taskRepository.updateTaskImagePath(task.id, result.getOrNull() ?: "")
-                        _event.emit(TaskEvent.ImageDownloaded(task.id))
+                val result = fileManager.downloadAndSaveToGallery(task.id, task.videoUrl!!)
+                if (result.isSuccess) {
+                    val path = result.getOrNull() ?: ""
+                    taskRepository.updateTaskImagePath(task.id, path)
+                    _event.emit(TaskEvent.ImageDownloaded(task.id))
+                    _event.emit(TaskEvent.ShowMessage("图片已保存到相册"))
 
-                        // 追加到success_urls.txt
-                        fileManager.appendToSuccessUrls(
-                            task.id,
-                            task.videoUrl,
-                            result.getOrNull() ?: ""
-                        )
-                    }
-                    is Result.Failure -> {
-                        _event.emit(TaskEvent.ShowError("下载失败: ${result.exception?.message}"))
-                    }
+                    // 追加到success_urls.txt
+                    fileManager.appendToSuccessUrls(
+                        task.id,
+                        task.videoUrl!!,
+                        path
+                    )
+                } else {
+                    _event.emit(TaskEvent.ShowError("下载失败: ${result.exceptionOrNull()?.message}"))
                 }
             }
 
@@ -282,17 +351,6 @@ class TaskViewModel @Inject constructor(
     }
 
     /**
-     * 根据模型获取尺寸
-     */
-    private fun getSizeFromModel(model: VideoModel): String {
-        return when (model) {
-            VideoModel.MODEL_1K -> "1024x1024"
-            VideoModel.MODEL_2K -> "2048x2048"
-            VideoModel.MODEL_4K -> "4096x4096"
-        }
-    }
-
-    /**
      * 获取任务统计
      */
     fun getTaskStats(): TaskStats {
@@ -313,6 +371,7 @@ class TaskViewModel @Inject constructor(
 data class TaskUiState(
     val prompt: String = "",
     val selectedModel: VideoModel = VideoModel.MODEL_1K,
+    val selectedSize: ImageSize = ImageSize.RATIO_1_1,
     val isCreating: Boolean = false,
     val isRefreshing: Boolean = false,
     val isPolling: Boolean = false,

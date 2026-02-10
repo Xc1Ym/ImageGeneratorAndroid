@@ -1,5 +1,7 @@
 package com.imagegenerator.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -14,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
+import com.imagegenerator.data.model.ImageSize
 import com.imagegenerator.data.model.TaskStatus
 import com.imagegenerator.data.model.VideoModel
 import com.imagegenerator.ui.components.*
@@ -37,9 +40,20 @@ fun HomeScreen(
     // 对话框状态
     var showTokenDialog by remember { mutableStateOf(false) }
     var tokenInput by remember { mutableStateOf("") }
-    var showClearConfirmDialog by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
     var showErrorDialog by remember { mutableStateOf(false) }
+
+    // 图片选择器
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetMultipleContents(),
+        onResult = { uris ->
+            // 按选择顺序添加图片，使用索引作为序号
+            uris.forEachIndexed { index, uri ->
+                val fileName = "image_${index + 1}_${System.currentTimeMillis()}"
+                viewModel.addImage(uri.toString(), fileName)
+            }
+        }
+    )
 
     // 权限请求
     val permissionsState = rememberMultiplePermissionsState(
@@ -84,51 +98,8 @@ fun HomeScreen(
                     IconButton(onClick = { showTokenDialog = true }) {
                         Icon(Icons.Default.Key, contentDescription = "设置Token")
                     }
-
-                    // 轮询开关
-                    IconButton(onClick = {
-                        if (uiState.isPolling) {
-                            viewModel.stopPolling()
-                        } else {
-                            viewModel.startPolling()
-                        }
-                    }) {
-                        Icon(
-                            if (uiState.isPolling) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (uiState.isPolling) "停止轮询" else "开始轮询"
-                        )
-                    }
-
-                    // 刷新按钮
-                    IconButton(onClick = { viewModel.refreshAllTasks() }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "刷新")
-                    }
-
-                    // 清理按钮
-                    IconButton(onClick = { showClearConfirmDialog = true }) {
-                        Icon(Icons.Default.CleaningServices, contentDescription = "清理")
-                    }
                 }
             )
-        },
-        bottomBar = {
-            // 统计栏
-            BottomAppBar(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-            ) {
-                val stats = viewModel.getTaskStats()
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceAround
-                ) {
-                    StatItem("总计", stats.total.toString())
-                    StatItem("排队", stats.queued.toString())
-                    StatItem("处理中", stats.processing.toString())
-                    StatItem("完成", stats.completed.toString())
-                    StatItem("失败", stats.failed.toString())
-                }
-            }
         }
     ) { paddingValues ->
         LazyColumn(
@@ -144,8 +115,10 @@ fun HomeScreen(
                     onPromptChange = { viewModel.updatePrompt(it) },
                     selectedModel = uiState.selectedModel,
                     onModelChange = { viewModel.updateModel(it) },
+                    selectedSize = uiState.selectedSize,
+                    onSizeChange = { viewModel.updateImageSize(it) },
                     selectedImages = selectedImages,
-                    onAddImage = { /* TODO: 打开图片选择器 */ },
+                    onAddImage = { imagePickerLauncher.launch("image/*") },
                     onRemoveImage = { viewModel.removeImage(it) },
                     isCreating = uiState.isCreating,
                     onCreateTask = { viewModel.createTask() }
@@ -201,19 +174,6 @@ fun HomeScreen(
         )
     }
 
-    // 清理确认对话框
-    if (showClearConfirmDialog) {
-        ConfirmDialog(
-            title = "清理任务",
-            message = "确定要清理所有已完成和失败的任务吗？",
-            onConfirm = {
-                viewModel.clearCompletedTasks()
-                showClearConfirmDialog = false
-            },
-            onDismiss = { showClearConfirmDialog = false }
-        )
-    }
-
     // 错误对话框
     if (showErrorDialog) {
         ErrorDialog(
@@ -229,12 +189,15 @@ fun HomeScreen(
 /**
  * 任务创建区
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TaskCreationSection(
     prompt: String,
     onPromptChange: (String) -> Unit,
     selectedModel: VideoModel,
     onModelChange: (VideoModel) -> Unit,
+    selectedSize: ImageSize,
+    onSizeChange: (ImageSize) -> Unit,
     selectedImages: List<com.imagegenerator.ui.viewmodel.SelectedImage>,
     onAddImage: () -> Unit,
     onRemoveImage: (String) -> Unit,
@@ -272,10 +235,10 @@ private fun TaskCreationSection(
             Spacer(modifier = Modifier.height(16.dp))
 
             // 模型选择
-            var expanded by remember { mutableStateOf(false) }
+            var modelExpanded by remember { mutableStateOf(false) }
             ExposedDropdownMenuBox(
-                expanded = expanded,
-                onExpandedChange = { expanded = it }
+                expanded = modelExpanded,
+                onExpandedChange = { modelExpanded = it }
             ) {
                 OutlinedTextField(
                     value = selectedModel.displayName,
@@ -283,7 +246,7 @@ private fun TaskCreationSection(
                     readOnly = true,
                     label = { Text("模型") },
                     trailingIcon = {
-                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = modelExpanded)
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -291,15 +254,52 @@ private fun TaskCreationSection(
                 )
 
                 ExposedDropdownMenu(
-                    expanded = expanded,
-                    onDismissRequest = { expanded = false }
+                    expanded = modelExpanded,
+                    onDismissRequest = { modelExpanded = false }
                 ) {
                     VideoModel.entries.forEach { model ->
                         DropdownMenuItem(
                             text = { Text(model.displayName) },
                             onClick = {
                                 onModelChange(model)
-                                expanded = false
+                                modelExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // 尺寸比例选择
+            var sizeExpanded by remember { mutableStateOf(false) }
+            ExposedDropdownMenuBox(
+                expanded = sizeExpanded,
+                onExpandedChange = { sizeExpanded = it }
+            ) {
+                OutlinedTextField(
+                    value = selectedSize.displayName,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("尺寸比例") },
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = sizeExpanded)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor()
+                )
+
+                ExposedDropdownMenu(
+                    expanded = sizeExpanded,
+                    onDismissRequest = { sizeExpanded = false }
+                ) {
+                    ImageSize.entries.forEach { size ->
+                        DropdownMenuItem(
+                            text = { Text(size.displayName) },
+                            onClick = {
+                                onSizeChange(size)
+                                sizeExpanded = false
                             }
                         )
                     }
@@ -335,23 +335,5 @@ private fun TaskCreationSection(
                 Text("生成图片")
             }
         }
-    }
-}
-
-/**
- * 统计项
- */
-@Composable
-private fun StatItem(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }

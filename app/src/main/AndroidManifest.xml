@@ -47,6 +47,12 @@
             </intent-filter>
         </activity>
 
+        <!-- 移除 WorkManager 默认初始化器（使用 Hilt） -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            tools:node="remove" />
+
         <!-- 前台服务（用于轮询） -->
         <service
             android:name=".manager.PollingService"

@@ -9,6 +9,7 @@ import com.imagegenerator.data.model.ApiResult
 import com.imagegenerator.data.model.Task
 import com.imagegenerator.data.model.TaskStatus
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import timber.log.Timber
 import java.io.File
@@ -21,9 +22,17 @@ import javax.inject.Singleton
 @Singleton
 class TaskRepository @Inject constructor(
     private val taskDao: TaskDao,
-    private val apiService: VideoApiService,
+    private val dataStoreManager: com.imagegenerator.data.preferences.DataStoreManager,
     private val gson: Gson
 ) {
+    /**
+     * 获取API服务（每次调用都使用最新的Token）
+     */
+    private suspend fun getApiService(): VideoApiService {
+        val apiToken = dataStoreManager.apiToken.first()
+        return com.imagegenerator.data.api.RetrofitClient.createApiService(apiToken)
+    }
+
     /**
      * 获取所有任务
      */
@@ -61,6 +70,8 @@ class TaskRepository @Inject constructor(
         return try {
             Timber.d("创建任务: model=$model, prompt=$prompt, size=$size")
 
+            val apiService = getApiService()
+
             val response = if (referenceImages.isEmpty()) {
                 // 无图片
                 apiService.createTask(
@@ -83,10 +94,10 @@ class TaskRepository @Inject constructor(
                 )
             }
 
-            // 保存到数据库
+            // 保存到数据库（使用传入的model，因为响应中的model可能为空）
             val entity = TaskEntity(
                 id = response.id,
-                model = response.model,
+                model = model,
                 prompt = prompt,
                 size = size,
                 status = response.status,
@@ -111,6 +122,7 @@ class TaskRepository @Inject constructor(
      */
     suspend fun refreshTaskStatus(taskId: String): ApiResult<Task> {
         return try {
+            val apiService = getApiService()
             val response = apiService.getTaskStatus(
                 authorization = "",
                 taskId = taskId
@@ -143,12 +155,12 @@ class TaskRepository @Inject constructor(
      */
     suspend fun refreshPendingTasks(): ApiResult<List<Task>> {
         return try {
-            val pendingTasks = taskDao.getPendingTasks()
+            val pendingTasks: List<Task> = taskDao.getPendingTasks()
                 // 使用firstOrNull来获取初始值，或者创建一个特殊方法
                 .let { flow ->
                     // 由于这是suspend函数，我们需要一个不同的方法
                     // 这里简化处理
-                    emptyList()
+                    emptyList<Task>()
                 }
 
             // 由于Flow在suspend函数中不方便，我们使用直接查询

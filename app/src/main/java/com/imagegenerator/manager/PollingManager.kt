@@ -3,6 +3,7 @@ package com.imagegenerator.manager
 import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.*
+import javax.inject.Inject
 import com.imagegenerator.data.repository.TaskRepository
 import com.imagegenerator.util.Constants
 import dagger.assisted.Assisted

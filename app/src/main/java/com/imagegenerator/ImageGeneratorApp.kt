@@ -15,8 +15,6 @@ import timber.log.Timber
 @HiltAndroidApp
 class ImageGeneratorApp : Application(), Configuration.Provider {
 
-    lateinit var workManagerConfiguration: Configuration
-
     override fun onCreate() {
         super.onCreate()
 

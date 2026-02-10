@@ -10,7 +10,7 @@ data class CreateTaskResponse(
     val id: String,
 
     @SerializedName("model")
-    val model: String,
+    val model: String? = null,
 
     @SerializedName("status")
     val status: String,
@@ -27,7 +27,7 @@ data class TaskStatusResponse(
     val id: String,
 
     @SerializedName("model")
-    val model: String,
+    val model: String? = null,
 
     @SerializedName("status")
     val status: String,

@@ -12,7 +12,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import com.google.accompanist.systemuicontroller.rememberSystemUiController
 import com.imagegenerator.ui.screens.HomeScreen
 import com.imagegenerator.ui.theme.ImageGeneratorTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -47,15 +46,7 @@ class MainActivity : ComponentActivity() {
         requestPermissions()
 
         setContent {
-            val systemUiController = rememberSystemUiController()
             val darkTheme = isSystemInDarkTheme()
-
-            SideEffect {
-                systemUiController.setSystemBarsColor(
-                    color = Color.Transparent,
-                    darkIcons = !darkTheme
-                )
-            }
 
             ImageGeneratorTheme(darkTheme = darkTheme) {
                 HomeScreen()
