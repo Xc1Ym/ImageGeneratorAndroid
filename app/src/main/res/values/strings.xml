@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">图片生成工具</string>
+    <string name="create_task">创建任务</string>
+    <string name="prompt">Prompt</string>
+    <string name="model">模型</string>
+    <string name="generate">生成图片</string>
+    <string name="download">下载</string>
+    <string name="delete">删除</string>
+    <string name="refresh">刷新</string>
+    <string name="retry">重试</string>
+    <string name="clear">清理</string>
+    <string name="settings">设置</string>
+    <string name="api_token">API Token</string>
+    <string name="enter_token">请输入API Token</string>
+    <string name="reference_images">参考图片</string>
+    <string name="add_image">添加图片</string>
+    <string name="status_queued">排队中</string>
+    <string name="status_processing">处理中</string>
+    <string name="status_completed">已完成</string>
+    <string name="status_failed">失败</string>
+    <string name="polling">轮询</string>
+    <string name="start_polling">开始轮询</string>
+    <string name="stop_polling">停止轮询</string>
+    <string name="total">总计</string>
+    <string name="queued">排队</string>
+    <string name="processing">处理中</string>
+    <string name="completed">完成</string>
+    <string name="failed">失败</string>
+    <string name="no_tasks">暂无任务，创建一个吧！</string>
+    <string name="token_saved">Token已保存</string>
+    <string name="task_created">任务已创建</string>
+    <string name="task_deleted">任务已删除</string>
+    <string name="image_downloaded">图片已下载</string>
+    <string name="set_api_token_first">请先设置API Token</string>
+    <string name="enter_prompt_first">请输入Prompt</string>
+    <string name="create_task_failed">创建任务失败</string>
+    <string name="download_failed">下载失败</string>
+    <string name="clear_completed_tasks">确定要清理所有已完成和失败的任务吗？</string>
+    <string name="creating_task">创建任务中...</string>
+    <string name="loading">加载中...</string>
+    <string name="error">错误</string>
+    <string name="confirm">确定</string>
+    <string name="cancel">取消</string>
+    <string name="photo_directory">photo</string>
+</resources>
