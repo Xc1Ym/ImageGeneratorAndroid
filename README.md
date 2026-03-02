@@ -2,6 +2,10 @@
 
 一个功能完整的 Android 图片生成应用，使用 Kotlin 和 Jetpack Compose 构建，集成 tu-zi.com API 实现高质量 AI 图片生成。
 
+## 📸 预览截图
+
+![App 演示](https://github.com/Xc1Ym/ImageGeneratorAndroid/raw/master/img/PixPin_2026-03-02_10-59-50.gif)
+
 ## ✨ 功能特性
 
 ### 核心功能
